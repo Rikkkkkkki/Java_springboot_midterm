@@ -1,0 +1,14 @@
+package com.tatia.ecommerce.dto;
+
+import com.tatia.ecommerce.entity.Category;
+
+public record CategoryResponse(
+        Long id,
+        String name,
+        String description
+) {
+
+    public static CategoryResponse from(Category category) {
+        return new CategoryResponse(category.getId(), category.getName(), category.getDescription());
+    }
+}
