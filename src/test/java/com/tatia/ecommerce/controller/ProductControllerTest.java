@@ -1,20 +1,24 @@
 package com.tatia.ecommerce.controller;
 
+import com.tatia.ecommerce.config.SecurityConfig;
 import com.tatia.ecommerce.dto.CategoryResponse;
 import com.tatia.ecommerce.dto.ProductRequest;
 import com.tatia.ecommerce.dto.ProductResponse;
 import com.tatia.ecommerce.exception.InvalidFileException;
 import com.tatia.ecommerce.exception.ResourceNotFoundException;
+import com.tatia.ecommerce.security.SecurityErrorHandler;
 import com.tatia.ecommerce.service.ProductService;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -36,6 +40,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(ProductController.class)
+@Import({SecurityConfig.class, SecurityErrorHandler.class})
 class ProductControllerTest {
 
     private final MockMvc mockMvc;
@@ -49,6 +54,21 @@ class ProductControllerTest {
     }
 
     @Test
+    void createReturns401WithJsonErrorWhenNotAuthenticated() throws Exception {
+        mockMvc.perform(post("/api/products")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name": "Laptop", "price": 1299.99, "stock": 5}
+                                """))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.path").value("/api/products"));
+
+        verifyNoInteractions(productService);
+    }
+
+    @Test
+    @WithMockUser
     void createReturns201WithProduct() throws Exception {
         when(productService.create(any(ProductRequest.class))).thenReturn(sampleProduct(1L, "Laptop", null));
 
@@ -64,6 +84,7 @@ class ProductControllerTest {
     }
 
     @Test
+    @WithMockUser
     void createReturns400WhenRequestIsInvalid() throws Exception {
         mockMvc.perform(post("/api/products")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -135,6 +156,7 @@ class ProductControllerTest {
     }
 
     @Test
+    @WithMockUser
     void uploadImageReturnsProductWithImageUrl() throws Exception {
         MockMultipartFile file = new MockMultipartFile("file", "laptop.png", "image/png", new byte[]{1, 2, 3});
         when(productService.uploadImage(eq(1L), any()))
@@ -147,6 +169,7 @@ class ProductControllerTest {
     }
 
     @Test
+    @WithMockUser
     void uploadImageReturns400WhenFileMissing() throws Exception {
         mockMvc.perform(multipart("/api/products/1/image"))
                 .andExpect(status().isBadRequest())
@@ -154,6 +177,7 @@ class ProductControllerTest {
     }
 
     @Test
+    @WithMockUser
     void uploadImageReturns400ForInvalidFile() throws Exception {
         MockMultipartFile file = new MockMultipartFile("file", "notes.txt", "text/plain", "hi".getBytes());
         when(productService.uploadImage(eq(1L), any()))

@@ -49,6 +49,12 @@ public class UserService {
         return UserResponse.from(findUser(id));
     }
 
+    public UserResponse getByEmail(String email) {
+        return userRepository.findByEmailIgnoreCase(email)
+                .map(UserResponse::from)
+                .orElseThrow(() -> new ResourceNotFoundException("User with email '" + email + "' was not found"));
+    }
+
     @Transactional
     public UserResponse update(Long id, UserRequest request) {
         User user = findUser(id);

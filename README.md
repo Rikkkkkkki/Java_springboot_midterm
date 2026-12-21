@@ -7,6 +7,7 @@ A REST API for an online shop built with Spring Boot. It manages users, product 
 - Java 21, Spring Boot 3.5, Maven
 - PostgreSQL, Spring Data JPA, Hibernate
 - Jakarta Bean Validation
+- Spring Security (HTTP Basic, BCrypt, users stored in the database)
 - Springdoc OpenAPI (Swagger UI)
 - Lombok
 
@@ -37,6 +38,45 @@ Hibernate creates the tables automatically on first start (`ddl-auto=update`).
 
 Swagger UI: http://localhost:8080/swagger-ui.html
 
+## Security
+
+The API is stateless and uses **HTTP Basic** authentication (no login form, no session, CSRF disabled).
+Credentials are checked against the `users` table by `DatabaseUserDetailsService`: the username is the user's
+email and passwords are stored as BCrypt hashes.
+
+| Access        | Endpoints |
+|---------------|-----------|
+| Public        | Swagger UI and API docs, `GET /api/products/**`, `GET /api/categories/**`, `GET /uploads/**`, `POST /api/users` (registration) |
+| Authenticated | Everything else: `GET /api/profile`, all `POST`/`PUT`/`DELETE` on products and categories, users, orders |
+
+To try protected endpoints:
+
+1. Register with `POST /api/users`, e.g. `{"name": "Tatia", "email": "tatia@example.com", "password": "secret123"}`.
+2. In Swagger UI click **Authorize** and enter the email and password, or send them with curl:
+
+   ```powershell
+   curl.exe -u tatia@example.com:secret123 http://localhost:8080/api/profile
+   ```
+
+Missing or wrong credentials return `401`, in the same JSON error format as every other error:
+
+```json
+{
+  "timestamp": "2026-12-21T18:00:00",
+  "status": 401,
+  "error": "Unauthorized",
+  "message": "Authentication is required: send valid credentials using HTTP Basic authentication",
+  "path": "/api/profile"
+}
+```
+
+## Error handling
+
+`GlobalExceptionHandler` (`@RestControllerAdvice`) turns exceptions into JSON with a matching status code:
+`404` for unknown ids, `400` for validation errors (with a `fieldErrors` map), `409` for conflicts such as
+duplicate emails or insufficient stock, and so on. Security errors (`401`/`403`) are produced in the same format
+by `SecurityErrorHandler`.
+
 ## Running the tests
 
 ```powershell
@@ -55,7 +95,8 @@ com.tatia.ecommerce
 ├── entity       JPA entities and enums
 ├── dto          request and response objects
 ├── exception    custom exceptions and global error handler
-└── config       Swagger, password hashing and static file configuration
+├── security     database UserDetailsService and JSON 401/403 responses
+└── config       Spring Security, Swagger and static file configuration
 ```
 
 ## Data model
@@ -69,6 +110,11 @@ com.tatia.ecommerce
 | Category  | Many-to-many with Product                     |
 
 ## API endpoints
+
+### Profile
+| Method | URL          | Description                                  |
+|--------|--------------|----------------------------------------------|
+| GET    | /api/profile | The currently authenticated user (requires login) |
 
 ### Users
 | Method | URL               | Description     |
