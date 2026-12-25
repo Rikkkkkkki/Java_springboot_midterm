@@ -10,6 +10,7 @@ import com.tatia.ecommerce.exception.ResourceNotFoundException;
 import com.tatia.ecommerce.repository.CategoryRepository;
 import com.tatia.ecommerce.repository.ProductRepository;
 import com.tatia.ecommerce.repository.ProductSpecifications;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -22,6 +23,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+@Slf4j
 @Service
 @Transactional(readOnly = true)
 public class ProductService {
@@ -41,12 +43,17 @@ public class ProductService {
     public ProductResponse create(ProductRequest request) {
         Product product = new Product();
         applyRequest(product, request);
-        return ProductResponse.from(productRepository.save(product));
+        Product saved = productRepository.save(product);
+        log.info("Product created: id={}, name={}, price={}, stock={}",
+                saved.getId(), saved.getName(), saved.getPrice(), saved.getStock());
+        return ProductResponse.from(saved);
     }
 
     /** Lists products with optional filters; every filter that is null is simply ignored. */
     public Page<ProductResponse> getAll(String name, Long categoryId, BigDecimal minPrice, BigDecimal maxPrice,
                                         Pageable pageable) {
+        log.debug("Listing products: name={}, categoryId={}, minPrice={}, maxPrice={}, {}",
+                name, categoryId, minPrice, maxPrice, pageable);
         validatePriceRange(minPrice, maxPrice);
         Specification<Product> filter = Specification.allOf(
                 ProductSpecifications.nameContains(name),
@@ -76,6 +83,7 @@ public class ProductService {
     }
 
     public ProductResponse getById(Long id) {
+        log.debug("Fetching product id={}", id);
         return ProductResponse.from(findProduct(id));
     }
 
@@ -83,19 +91,24 @@ public class ProductService {
     public ProductResponse update(Long id, ProductRequest request) {
         Product product = findProduct(id);
         applyRequest(product, request);
-        return ProductResponse.from(productRepository.save(product));
+        Product saved = productRepository.save(product);
+        log.info("Product updated: id={}, name={}, price={}, stock={}",
+                saved.getId(), saved.getName(), saved.getPrice(), saved.getStock());
+        return ProductResponse.from(saved);
     }
 
     @Transactional
     public void delete(Long id) {
         Product product = findProduct(id);
         if (productRepository.existsByIdAndOrderItemsIsNotEmpty(id)) {
-            throw new ResourceInUseException("Product with id " + id + " appears in orders and cannot be deleted");
+            throw new ResourceInUseException("error.product.inOrders",
+                    "Product with id " + id + " appears in orders and cannot be deleted", String.valueOf(id));
         }
         String imagePath = product.getImagePath();
         product.clearCategories();
         productRepository.delete(product);
         fileStorageService.delete(imagePath);
+        log.info("Product deleted: id={}, name={}", id, product.getName());
     }
 
     @Transactional
@@ -107,6 +120,7 @@ public class ProductService {
         Product saved = productRepository.save(product);
 
         fileStorageService.delete(oldImagePath);
+        log.info("Product image uploaded: productId={}, imagePath={}", id, saved.getImagePath());
         return ProductResponse.from(saved);
     }
 
@@ -142,7 +156,8 @@ public class ProductService {
 
     private void validatePriceRange(BigDecimal minPrice, BigDecimal maxPrice) {
         if (minPrice != null && maxPrice != null && minPrice.compareTo(maxPrice) > 0) {
-            throw new InvalidRequestException("minPrice cannot be greater than maxPrice");
+            throw new InvalidRequestException("error.product.invalidPriceRange",
+                    "minPrice cannot be greater than maxPrice");
         }
     }
 }

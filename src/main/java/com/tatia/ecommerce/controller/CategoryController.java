@@ -1,8 +1,10 @@
 package com.tatia.ecommerce.controller;
 
 import com.tatia.ecommerce.dto.ApiError;
+import com.tatia.ecommerce.dto.ApiMessage;
 import com.tatia.ecommerce.dto.CategoryRequest;
 import com.tatia.ecommerce.dto.CategoryResponse;
+import com.tatia.ecommerce.i18n.Messages;
 import com.tatia.ecommerce.service.CategoryService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -30,9 +32,11 @@ import java.util.List;
 public class CategoryController {
 
     private final CategoryService categoryService;
+    private final Messages messages;
 
-    public CategoryController(CategoryService categoryService) {
+    public CategoryController(CategoryService categoryService, Messages messages) {
         this.categoryService = categoryService;
+        this.messages = messages;
     }
 
     @PostMapping
@@ -72,10 +76,10 @@ public class CategoryController {
 
     @DeleteMapping("/{id}")
     @Operation(summary = "Delete a category", description = "Removes the category and unlinks it from its products. The products themselves are kept.")
-    @ApiResponse(responseCode = "204", description = "Category deleted")
+    @ApiResponse(responseCode = "200", description = "Category deleted, localized confirmation message")
     @ApiResponse(responseCode = "404", description = "Category not found", content = @Content(schema = @Schema(implementation = ApiError.class)))
-    public ResponseEntity<Void> delete(@Parameter(description = "Category id") @PathVariable Long id) {
+    public ResponseEntity<ApiMessage> delete(@Parameter(description = "Category id") @PathVariable Long id) {
         categoryService.delete(id);
-        return ResponseEntity.noContent().build();
+        return ResponseEntity.ok(ApiMessage.of(messages.get("success.category.deleted", String.valueOf(id))));
     }
 }

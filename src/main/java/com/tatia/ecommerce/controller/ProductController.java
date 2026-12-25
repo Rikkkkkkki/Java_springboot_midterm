@@ -1,8 +1,10 @@
 package com.tatia.ecommerce.controller;
 
 import com.tatia.ecommerce.dto.ApiError;
+import com.tatia.ecommerce.dto.ApiMessage;
 import com.tatia.ecommerce.dto.ProductRequest;
 import com.tatia.ecommerce.dto.ProductResponse;
+import com.tatia.ecommerce.i18n.Messages;
 import com.tatia.ecommerce.service.ProductService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -38,10 +40,14 @@ import java.math.BigDecimal;
 @Tag(name = "Products", description = "Manage products, search the catalog and upload product images")
 public class ProductController {
 
-    private final ProductService productService;
+    private static final String PRICE_NOT_NEGATIVE = "{validation.price.notNegative}";
 
-    public ProductController(ProductService productService) {
+    private final ProductService productService;
+    private final Messages messages;
+
+    public ProductController(ProductService productService, Messages messages) {
         this.productService = productService;
+        this.messages = messages;
     }
 
     @PostMapping
@@ -62,8 +68,8 @@ public class ProductController {
     public ResponseEntity<Page<ProductResponse>> getAll(
             @Parameter(description = "Part of the product name (case-insensitive)") @RequestParam(required = false) String name,
             @Parameter(description = "Only products in this category") @RequestParam(required = false) Long categoryId,
-            @Parameter(description = "Minimum price (inclusive)") @RequestParam(required = false) @PositiveOrZero BigDecimal minPrice,
-            @Parameter(description = "Maximum price (inclusive)") @RequestParam(required = false) @PositiveOrZero BigDecimal maxPrice,
+            @Parameter(description = "Minimum price (inclusive)") @RequestParam(required = false) @PositiveOrZero(message = PRICE_NOT_NEGATIVE) BigDecimal minPrice,
+            @Parameter(description = "Maximum price (inclusive)") @RequestParam(required = false) @PositiveOrZero(message = PRICE_NOT_NEGATIVE) BigDecimal maxPrice,
             @ParameterObject @PageableDefault(size = 10, sort = "id") Pageable pageable) {
         return ResponseEntity.ok(productService.getAll(name, categoryId, minPrice, maxPrice, pageable));
     }
@@ -72,7 +78,7 @@ public class ProductController {
     @Operation(summary = "Search products by name", description = "Case-insensitive 'contains' search on the product name.")
     @ApiResponse(responseCode = "200", description = "Page of matching products")
     public ResponseEntity<Page<ProductResponse>> searchByName(
-            @Parameter(description = "Part of the product name", required = true) @RequestParam @NotBlank String name,
+            @Parameter(description = "Part of the product name", required = true) @RequestParam @NotBlank(message = "{validation.search.name.required}") String name,
             @ParameterObject @PageableDefault(size = 10, sort = "name") Pageable pageable) {
         return ResponseEntity.ok(productService.searchByName(name, pageable));
     }
@@ -82,8 +88,8 @@ public class ProductController {
     @ApiResponse(responseCode = "200", description = "Page of products in range")
     @ApiResponse(responseCode = "400", description = "Invalid price range", content = @Content(schema = @Schema(implementation = ApiError.class)))
     public ResponseEntity<Page<ProductResponse>> getByPriceRange(
-            @Parameter(description = "Minimum price", required = true) @RequestParam @PositiveOrZero BigDecimal minPrice,
-            @Parameter(description = "Maximum price", required = true) @RequestParam @PositiveOrZero BigDecimal maxPrice,
+            @Parameter(description = "Minimum price", required = true) @RequestParam @PositiveOrZero(message = PRICE_NOT_NEGATIVE) BigDecimal minPrice,
+            @Parameter(description = "Maximum price", required = true) @RequestParam @PositiveOrZero(message = PRICE_NOT_NEGATIVE) BigDecimal maxPrice,
             @ParameterObject @PageableDefault(size = 10, sort = "price") Pageable pageable) {
         return ResponseEntity.ok(productService.getByPriceRange(minPrice, maxPrice, pageable));
     }
@@ -94,7 +100,7 @@ public class ProductController {
     @ApiResponse(responseCode = "404", description = "Category not found", content = @Content(schema = @Schema(implementation = ApiError.class)))
     public ResponseEntity<Page<ProductResponse>> getByCategoryWithMinimumPrice(
             @Parameter(description = "Category id") @PathVariable Long categoryId,
-            @Parameter(description = "Minimum price (inclusive)") @RequestParam(defaultValue = "0") @PositiveOrZero BigDecimal minPrice,
+            @Parameter(description = "Minimum price (inclusive)") @RequestParam(defaultValue = "0") @PositiveOrZero(message = PRICE_NOT_NEGATIVE) BigDecimal minPrice,
             @ParameterObject @PageableDefault(size = 10, sort = "price") Pageable pageable) {
         return ResponseEntity.ok(productService.getByCategoryWithMinimumPrice(categoryId, minPrice, pageable));
     }
@@ -119,12 +125,12 @@ public class ProductController {
 
     @DeleteMapping("/{id}")
     @Operation(summary = "Delete a product", description = "Products that appear in existing orders cannot be deleted.")
-    @ApiResponse(responseCode = "204", description = "Product deleted")
+    @ApiResponse(responseCode = "200", description = "Product deleted, localized confirmation message")
     @ApiResponse(responseCode = "404", description = "Product not found", content = @Content(schema = @Schema(implementation = ApiError.class)))
     @ApiResponse(responseCode = "409", description = "Product is part of an order", content = @Content(schema = @Schema(implementation = ApiError.class)))
-    public ResponseEntity<Void> delete(@Parameter(description = "Product id") @PathVariable Long id) {
+    public ResponseEntity<ApiMessage> delete(@Parameter(description = "Product id") @PathVariable Long id) {
         productService.delete(id);
-        return ResponseEntity.noContent().build();
+        return ResponseEntity.ok(ApiMessage.of(messages.get("success.product.deleted", String.valueOf(id))));
     }
 
     @PostMapping(value = "/{id}/image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

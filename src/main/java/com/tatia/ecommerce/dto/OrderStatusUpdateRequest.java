@@ -7,7 +7,7 @@ import jakarta.validation.constraints.NotNull;
 public record OrderStatusUpdateRequest(
 
         @Schema(example = "PAID")
-        @NotNull(message = "Status is required")
+        @NotNull(message = "{validation.order.status.required}")
         OrderStatus status
 ) {
 }

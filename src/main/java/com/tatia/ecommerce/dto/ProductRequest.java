@@ -15,26 +15,26 @@ import java.util.Set;
 public record ProductRequest(
 
         @Schema(example = "Wireless Mouse")
-        @NotBlank(message = "Product name is required")
-        @Size(min = 2, max = 150, message = "Product name must be between 2 and 150 characters")
+        @NotBlank(message = "{validation.product.name.required}")
+        @Size(min = 2, max = 150, message = "{validation.product.name.size}")
         String name,
 
         @Schema(example = "Ergonomic 2.4GHz wireless mouse")
-        @Size(max = 2000, message = "Description must be at most 2000 characters")
+        @Size(max = 2000, message = "{validation.product.description.size}")
         String description,
 
         @Schema(example = "29.99")
-        @NotNull(message = "Price is required")
-        @DecimalMin(value = "0.01", message = "Price must be greater than 0")
-        @Digits(integer = 10, fraction = 2, message = "Price can have at most 10 digits and 2 decimals")
+        @NotNull(message = "{validation.product.price.required}")
+        @DecimalMin(value = "0.01", message = "{validation.product.price.min}")
+        @Digits(integer = 10, fraction = 2, message = "{validation.product.price.digits}")
         BigDecimal price,
 
         @Schema(example = "100")
-        @NotNull(message = "Stock is required")
-        @Min(value = 0, message = "Stock cannot be negative")
+        @NotNull(message = "{validation.product.stock.required}")
+        @Min(value = 0, message = "{validation.product.stock.min}")
         Integer stock,
 
         @Schema(description = "IDs of existing categories", example = "[1]")
-        Set<@NotNull(message = "Category id cannot be null") Long> categoryIds
+        Set<@NotNull(message = "{validation.product.categoryId.notNull}") Long> categoryIds
 ) {
 }

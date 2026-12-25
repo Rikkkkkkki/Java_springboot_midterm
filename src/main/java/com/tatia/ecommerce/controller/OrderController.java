@@ -1,10 +1,12 @@
 package com.tatia.ecommerce.controller;
 
 import com.tatia.ecommerce.dto.ApiError;
+import com.tatia.ecommerce.dto.ApiMessage;
 import com.tatia.ecommerce.dto.CustomerSpendingResponse;
 import com.tatia.ecommerce.dto.OrderRequest;
 import com.tatia.ecommerce.dto.OrderResponse;
 import com.tatia.ecommerce.dto.OrderStatusUpdateRequest;
+import com.tatia.ecommerce.i18n.Messages;
 import com.tatia.ecommerce.service.OrderService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -37,9 +39,11 @@ import java.util.List;
 public class OrderController {
 
     private final OrderService orderService;
+    private final Messages messages;
 
-    public OrderController(OrderService orderService) {
+    public OrderController(OrderService orderService, Messages messages) {
         this.orderService = orderService;
+        this.messages = messages;
     }
 
     @PostMapping
@@ -101,10 +105,10 @@ public class OrderController {
 
     @DeleteMapping("/{id}")
     @Operation(summary = "Delete an order", description = "Deletes the order and its items. Stock is returned if the order had not shipped yet.")
-    @ApiResponse(responseCode = "204", description = "Order deleted")
+    @ApiResponse(responseCode = "200", description = "Order deleted, localized confirmation message")
     @ApiResponse(responseCode = "404", description = "Order not found", content = @Content(schema = @Schema(implementation = ApiError.class)))
-    public ResponseEntity<Void> delete(@Parameter(description = "Order id") @PathVariable Long id) {
+    public ResponseEntity<ApiMessage> delete(@Parameter(description = "Order id") @PathVariable Long id) {
         orderService.delete(id);
-        return ResponseEntity.noContent().build();
+        return ResponseEntity.ok(ApiMessage.of(messages.get("success.order.deleted", String.valueOf(id))));
     }
 }

@@ -9,12 +9,14 @@ import com.tatia.ecommerce.exception.ResourceInUseException;
 import com.tatia.ecommerce.exception.ResourceNotFoundException;
 import com.tatia.ecommerce.repository.OrderRepository;
 import com.tatia.ecommerce.repository.UserRepository;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+@Slf4j
 @Service
 @Transactional(readOnly = true)
 public class UserService {
@@ -34,25 +36,30 @@ public class UserService {
     public UserResponse create(UserRequest request) {
         String email = normalizeEmail(request.email());
         if (userRepository.existsByEmailIgnoreCase(email)) {
-            throw new DuplicateResourceException("A user with email '" + email + "' already exists");
+            throw duplicateEmail(email);
         }
         User user = new User();
         applyRequest(user, request, email);
-        return UserResponse.from(userRepository.save(user));
+        User saved = userRepository.save(user);
+        log.info("User registered: id={}, email={}, role={}", saved.getId(), saved.getEmail(), saved.getRole());
+        return UserResponse.from(saved);
     }
 
     public Page<UserResponse> getAll(Pageable pageable) {
+        log.debug("Listing users: {}", pageable);
         return userRepository.findAll(pageable).map(UserResponse::from);
     }
 
     public UserResponse getById(Long id) {
+        log.debug("Fetching user id={}", id);
         return UserResponse.from(findUser(id));
     }
 
     public UserResponse getByEmail(String email) {
         return userRepository.findByEmailIgnoreCase(email)
                 .map(UserResponse::from)
-                .orElseThrow(() -> new ResourceNotFoundException("User with email '" + email + "' was not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("error.user.emailNotFound",
+                        "User with email '" + email + "' was not found", email));
     }
 
     @Transactional
@@ -60,19 +67,23 @@ public class UserService {
         User user = findUser(id);
         String email = normalizeEmail(request.email());
         if (userRepository.existsByEmailIgnoreCaseAndIdNot(email, id)) {
-            throw new DuplicateResourceException("A user with email '" + email + "' already exists");
+            throw duplicateEmail(email);
         }
         applyRequest(user, request, email);
-        return UserResponse.from(userRepository.save(user));
+        User saved = userRepository.save(user);
+        log.info("User updated: id={}, email={}, role={}", saved.getId(), saved.getEmail(), saved.getRole());
+        return UserResponse.from(saved);
     }
 
     @Transactional
     public void delete(Long id) {
         User user = findUser(id);
         if (orderRepository.existsByUserId(id)) {
-            throw new ResourceInUseException("User with id " + id + " has orders and cannot be deleted");
+            throw new ResourceInUseException("error.user.hasOrders",
+                    "User with id " + id + " has orders and cannot be deleted", String.valueOf(id));
         }
         userRepository.delete(user);
+        log.info("User deleted: id={}, email={}", id, user.getEmail());
     }
 
     private User findUser(Long id) {
@@ -85,6 +96,11 @@ public class UserService {
         user.setEmail(normalizedEmail);
         user.setPassword(passwordEncoder.encode(request.password()));
         user.setRole(request.role() != null ? request.role() : Role.CUSTOMER);
+    }
+
+    private static DuplicateResourceException duplicateEmail(String email) {
+        return new DuplicateResourceException("error.user.emailExists",
+                "A user with email '" + email + "' already exists", email);
     }
 
     private String normalizeEmail(String email) {

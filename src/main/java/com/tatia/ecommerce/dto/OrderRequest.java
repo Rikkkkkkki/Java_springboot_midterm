@@ -11,10 +11,10 @@ import java.util.List;
 public record OrderRequest(
 
         @Schema(example = "1")
-        @NotNull(message = "User id is required")
+        @NotNull(message = "{validation.order.userId.required}")
         Long userId,
 
-        @NotEmpty(message = "Order must contain at least one item")
-        List<@Valid @NotNull(message = "Order item cannot be null") OrderItemRequest> items
+        @NotEmpty(message = "{validation.order.items.notEmpty}")
+        List<@Valid @NotNull(message = "{validation.order.item.notNull}") OrderItemRequest> items
 ) {
 }

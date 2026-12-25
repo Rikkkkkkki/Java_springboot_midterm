@@ -1,12 +1,10 @@
 package com.tatia.ecommerce.controller;
 
-import com.tatia.ecommerce.config.SecurityConfig;
 import com.tatia.ecommerce.dto.CategoryResponse;
 import com.tatia.ecommerce.dto.ProductRequest;
 import com.tatia.ecommerce.dto.ProductResponse;
 import com.tatia.ecommerce.exception.InvalidFileException;
 import com.tatia.ecommerce.exception.ResourceNotFoundException;
-import com.tatia.ecommerce.security.SecurityErrorHandler;
 import com.tatia.ecommerce.service.ProductService;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -16,6 +14,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.test.context.support.WithMockUser;
@@ -33,6 +32,7 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -40,8 +40,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(ProductController.class)
-@Import({SecurityConfig.class, SecurityErrorHandler.class})
+@Import(WebLayerTestConfig.class)
 class ProductControllerTest {
+
+    private static final String INVALID_PRODUCT = """
+            {"name": "", "price": -5, "stock": -1}
+            """;
 
     private final MockMvc mockMvc;
 
@@ -62,6 +66,7 @@ class ProductControllerTest {
                                 """))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.error").value("ავტორიზაცია საჭიროა"))
                 .andExpect(jsonPath("$.path").value("/api/products"));
 
         verifyNoInteractions(productService);
@@ -85,19 +90,45 @@ class ProductControllerTest {
 
     @Test
     @WithMockUser
-    void createReturns400WhenRequestIsInvalid() throws Exception {
+    void createReturns400WithEnglishValidationMessages() throws Exception {
         mockMvc.perform(post("/api/products")
+                        .header(HttpHeaders.ACCEPT_LANGUAGE, "en")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"name": "", "price": -5, "stock": -1}
-                                """))
+                        .content(INVALID_PRODUCT))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("Validation Failed"))
+                .andExpect(jsonPath("$.message").value("One or more fields are invalid"))
                 .andExpect(jsonPath("$.fieldErrors.name").exists())
                 .andExpect(jsonPath("$.fieldErrors.price").value("Price must be greater than 0"))
                 .andExpect(jsonPath("$.fieldErrors.stock").value("Stock cannot be negative"));
 
         verifyNoInteractions(productService);
+    }
+
+    @Test
+    @WithMockUser
+    void createReturns400WithGeorgianValidationMessagesByDefault() throws Exception {
+        mockMvc.perform(post("/api/products")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(INVALID_PRODUCT))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("ვალიდაციის შეცდომა"))
+                .andExpect(jsonPath("$.message").value("ერთი ან მეტი ველი არასწორია"))
+                .andExpect(jsonPath("$.fieldErrors.price").value("ფასი უნდა იყოს 0-ზე მეტი"))
+                .andExpect(jsonPath("$.fieldErrors.stock").value("მარაგი არ შეიძლება იყოს უარყოფითი"));
+    }
+
+    @Test
+    @WithMockUser
+    void validationMessagesFillInConstraintAttributes() throws Exception {
+        mockMvc.perform(post("/api/products")
+                        .header(HttpHeaders.ACCEPT_LANGUAGE, "ka")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name": "A", "price": 10, "stock": 1}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.name").value("პროდუქტის სახელი უნდა შეიცავდეს 2-დან 150-მდე სიმბოლოს"));
     }
 
     @Test
@@ -111,12 +142,32 @@ class ProductControllerTest {
     }
 
     @Test
-    void getByIdReturns404WhenMissing() throws Exception {
+    void getByIdReturns404InEnglish() throws Exception {
         when(productService.getById(99L)).thenThrow(new ResourceNotFoundException("Product", 99L));
 
-        mockMvc.perform(get("/api/products/99"))
+        mockMvc.perform(get("/api/products/99").header(HttpHeaders.ACCEPT_LANGUAGE, "en-US,en;q=0.9"))
                 .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("Not Found"))
                 .andExpect(jsonPath("$.message").value("Product with id 99 was not found"));
+    }
+
+    @Test
+    void getByIdReturns404InGeorgian() throws Exception {
+        when(productService.getById(12345L)).thenThrow(new ResourceNotFoundException("Product", 12345L));
+
+        mockMvc.perform(get("/api/products/12345").header(HttpHeaders.ACCEPT_LANGUAGE, "ka"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("ვერ მოიძებნა"))
+                .andExpect(jsonPath("$.message").value("პროდუქტი ID-ით 12345 ვერ მოიძებნა"));
+    }
+
+    @Test
+    void unsupportedLanguageFallsBackToGeorgian() throws Exception {
+        when(productService.getById(99L)).thenThrow(new ResourceNotFoundException("Product", 99L));
+
+        mockMvc.perform(get("/api/products/99").header(HttpHeaders.ACCEPT_LANGUAGE, "fr"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("პროდუქტი ID-ით 99 ვერ მოიძებნა"));
     }
 
     @Test
@@ -156,6 +207,25 @@ class ProductControllerTest {
     }
 
     @Test
+    void getAllReturnsLocalizedParameterValidationMessage() throws Exception {
+        mockMvc.perform(get("/api/products").param("minPrice", "-1").header(HttpHeaders.ACCEPT_LANGUAGE, "en"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.minPrice").value("Price cannot be negative"));
+    }
+
+    @Test
+    @WithMockUser
+    void deleteReturnsLocalizedStatusMessage() throws Exception {
+        mockMvc.perform(delete("/api/products/5"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.message").value("პროდუქტი ID-ით 5 წარმატებით წაიშალა"));
+
+        mockMvc.perform(delete("/api/products/5").header(HttpHeaders.ACCEPT_LANGUAGE, "en"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.message").value("Product with id 5 was deleted successfully"));
+    }
+
+    @Test
     @WithMockUser
     void uploadImageReturnsProductWithImageUrl() throws Exception {
         MockMultipartFile file = new MockMultipartFile("file", "laptop.png", "image/png", new byte[]{1, 2, 3});
@@ -171,9 +241,9 @@ class ProductControllerTest {
     @Test
     @WithMockUser
     void uploadImageReturns400WhenFileMissing() throws Exception {
-        mockMvc.perform(multipart("/api/products/1/image"))
+        mockMvc.perform(multipart("/api/products/1/image").header(HttpHeaders.ACCEPT_LANGUAGE, "en"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("Required file part 'file' is missing"));
+                .andExpect(jsonPath("$.message").value("Required file part \"file\" is missing"));
     }
 
     @Test
@@ -181,11 +251,12 @@ class ProductControllerTest {
     void uploadImageReturns400ForInvalidFile() throws Exception {
         MockMultipartFile file = new MockMultipartFile("file", "notes.txt", "text/plain", "hi".getBytes());
         when(productService.uploadImage(eq(1L), any()))
-                .thenThrow(new InvalidFileException("Unsupported file type 'text/plain'"));
+                .thenThrow(new InvalidFileException("error.file.unsupportedType", "Unsupported file type", "text/plain"));
 
         mockMvc.perform(multipart("/api/products/1/image").file(file))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("Unsupported file type 'text/plain'"));
+                .andExpect(jsonPath("$.message").value(
+                        "ფაილის ტიპი „text/plain“ არ არის მხარდაჭერილი. დასაშვები ტიპები: JPEG, PNG, GIF, WEBP"));
     }
 
     private static ProductResponse sampleProduct(Long id, String name, String imagePath) {

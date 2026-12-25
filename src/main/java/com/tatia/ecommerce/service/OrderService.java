@@ -15,6 +15,8 @@ import com.tatia.ecommerce.exception.ResourceNotFoundException;
 import com.tatia.ecommerce.repository.OrderRepository;
 import com.tatia.ecommerce.repository.ProductRepository;
 import com.tatia.ecommerce.repository.UserRepository;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.support.DefaultMessageSourceResolvable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -28,6 +30,7 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+@Slf4j
 @Service
 @Transactional(readOnly = true)
 public class OrderService {
@@ -79,14 +82,19 @@ public class OrderService {
         }
         order.setTotalPrice(total);
 
-        return OrderResponse.from(orderRepository.save(order));
+        Order saved = orderRepository.save(order);
+        log.info("Order placed: id={}, userId={}, items={}, total={}",
+                saved.getId(), user.getId(), saved.getItems().size(), saved.getTotalPrice());
+        return OrderResponse.from(saved);
     }
 
     public Page<OrderResponse> getAll(Pageable pageable) {
+        log.debug("Listing orders: {}", pageable);
         return orderRepository.findAll(pageable).map(OrderResponse::from);
     }
 
     public OrderResponse getById(Long id) {
+        log.debug("Fetching order id={}", id);
         return OrderResponse.from(findOrder(id));
     }
 
@@ -110,28 +118,36 @@ public class OrderService {
             return OrderResponse.from(order);
         }
         if (currentStatus.isFinal()) {
-            throw new InvalidRequestException("Order is already " + currentStatus + " and cannot be changed");
+            throw new InvalidRequestException("error.order.statusFinal",
+                    "Order is already " + currentStatus + " and cannot be changed", statusLabel(currentStatus));
         }
         if (newStatus == OrderStatus.CANCELLED) {
             if (!currentStatus.holdsReturnableStock()) {
-                throw new InvalidRequestException("Order that is " + currentStatus + " can no longer be cancelled");
+                throw new InvalidRequestException("error.order.cannotCancel",
+                        "Order that is " + currentStatus + " can no longer be cancelled", statusLabel(currentStatus));
             }
             restoreStock(order);
         } else if (newStatus.ordinal() < currentStatus.ordinal()) {
-            throw new InvalidRequestException("Order status cannot go back from " + currentStatus + " to " + newStatus);
+            throw new InvalidRequestException("error.order.statusBackwards",
+                    "Order status cannot go back from " + currentStatus + " to " + newStatus,
+                    statusLabel(currentStatus), statusLabel(newStatus));
         }
 
         order.setStatus(newStatus);
-        return OrderResponse.from(orderRepository.save(order));
+        Order saved = orderRepository.save(order);
+        log.info("Order status changed: id={}, {} -> {}", id, currentStatus, newStatus);
+        return OrderResponse.from(saved);
     }
 
     @Transactional
     public void delete(Long id) {
         Order order = findOrder(id);
-        if (order.getStatus().holdsReturnableStock()) {
+        boolean stockReturned = order.getStatus().holdsReturnableStock();
+        if (stockReturned) {
             restoreStock(order);
         }
         orderRepository.delete(order);
+        log.info("Order deleted: id={}, status={}, stockReturned={}", id, order.getStatus(), stockReturned);
     }
 
     public List<CustomerSpendingResponse> getSpendingPerCustomer() {
@@ -161,6 +177,10 @@ public class OrderService {
             }
         }
         return productsById;
+    }
+
+    private static DefaultMessageSourceResolvable statusLabel(OrderStatus status) {
+        return new DefaultMessageSourceResolvable("order.status." + status.name());
     }
 
     private void restoreStock(Order order) {

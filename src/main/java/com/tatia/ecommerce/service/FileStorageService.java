@@ -54,8 +54,9 @@ public class FileStorageService {
             Files.createDirectories(targetFolder);
             Files.copy(input, targetFolder.resolve(fileName), StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException e) {
-            throw new FileStorageException("Could not save the uploaded file", e);
+            throw new FileStorageException("error.file.storageFailed", "Could not save the uploaded file", e);
         }
+        log.debug("Stored image {} ({} bytes, {})", fileName, file.getSize(), file.getContentType());
         return PRODUCT_IMAGE_FOLDER + "/" + fileName;
     }
 
@@ -77,23 +78,26 @@ public class FileStorageService {
 
     private String validateImage(MultipartFile file) {
         if (file == null || file.isEmpty()) {
-            throw new InvalidFileException("Please select a non-empty image file to upload");
+            throw new InvalidFileException("error.file.empty", "Please select a non-empty image file to upload");
         }
         if (file.getSize() > maxImageSizeBytes) {
-            throw new InvalidFileException("Image is too large. Maximum allowed size is "
-                    + DataSize.ofBytes(maxImageSizeBytes).toMegabytes() + " MB");
+            String maxMegabytes = String.valueOf(DataSize.ofBytes(maxImageSizeBytes).toMegabytes());
+            throw new InvalidFileException("error.file.tooLarge",
+                    "Image is too large. Maximum allowed size is " + maxMegabytes + " MB", maxMegabytes);
         }
 
         String contentType = file.getContentType();
         String extension = contentType == null ? null : ALLOWED_IMAGE_TYPES.get(contentType.toLowerCase());
         if (extension == null) {
-            throw new InvalidFileException("Unsupported file type '" + contentType
-                    + "'. Allowed types: JPEG, PNG, GIF, WEBP");
+            throw new InvalidFileException("error.file.unsupportedType",
+                    "Unsupported file type '" + contentType + "'. Allowed types: JPEG, PNG, GIF, WEBP",
+                    String.valueOf(contentType));
         }
 
         String originalExtension = StringUtils.getFilenameExtension(file.getOriginalFilename());
         if (originalExtension == null || !isAllowedExtension(originalExtension.toLowerCase())) {
-            throw new InvalidFileException("File name must end with .jpg, .jpeg, .png, .gif or .webp");
+            throw new InvalidFileException("error.file.invalidExtension",
+                    "File name must end with .jpg, .jpeg, .png, .gif or .webp");
         }
         return extension;
     }

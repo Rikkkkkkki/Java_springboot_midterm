@@ -8,12 +8,12 @@ import jakarta.validation.constraints.Size;
 public record CategoryRequest(
 
         @Schema(example = "Electronics")
-        @NotBlank(message = "Category name is required")
-        @Size(min = 2, max = 100, message = "Category name must be between 2 and 100 characters")
+        @NotBlank(message = "{validation.category.name.required}")
+        @Size(min = 2, max = 100, message = "{validation.category.name.size}")
         String name,
 
         @Schema(example = "Phones, laptops and accessories")
-        @Size(max = 500, message = "Description must be at most 500 characters")
+        @Size(max = 500, message = "{validation.category.description.size}")
         String description
 ) {
 }

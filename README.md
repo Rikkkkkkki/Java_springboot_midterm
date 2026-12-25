@@ -77,6 +77,63 @@ Missing or wrong credentials return `401`, in the same JSON error format as ever
 duplicate emails or insufficient stock, and so on. Security errors (`401`/`403`) are produced in the same format
 by `SecurityErrorHandler`.
 
+## Localization (i18n)
+
+The API speaks **Georgian (ka)** by default and **English (en)**. The language is taken from the `Accept-Language`
+header (`ka`, `en`, `en-US`, ...); a missing or unsupported language (e.g. `fr`) falls back to Georgian.
+In Swagger UI every operation has an **Accept-Language** field.
+
+| File                                   | Content                                                     |
+|----------------------------------------|-------------------------------------------------------------|
+| `i18n/messages.properties`             | Georgian, also the fallback for unknown languages and keys |
+| `i18n/messages_en.properties`          | English                                                     |
+
+Localized texts:
+
+- validation messages (`@NotBlank(message = "{validation.user.name.required}")`, with `{min}`/`{max}` filled in)
+- error responses: both the `error` title and the `message` of every `ApiError`, including 401/403
+- status messages: `DELETE` endpoints return `200` with a localized confirmation, and order statuses inside messages are translated
+
+```powershell
+curl.exe http://localhost:8080/api/products/999                              # {"error":"ვერ მოიძებნა","message":"პროდუქტი ID-ით 999 ვერ მოიძებნა",...}
+curl.exe -H "Accept-Language: en" http://localhost:8080/api/products/999     # {"error":"Not Found","message":"Product with id 999 was not found",...}
+```
+
+Business exceptions extend `LocalizedException`, which carries a message key and arguments; `GlobalExceptionHandler`
+resolves them through `MessageSource` for the current locale. The exception's own `getMessage()` stays in English
+for the log file.
+
+## Logging
+
+Logging uses Spring Boot's default Logback setup, configured in `src/main/resources/logback-spring.xml`.
+
+| Appender     | Output                     | Content |
+|--------------|----------------------------|---------|
+| `CONSOLE`    | console                    | coloured, human-readable |
+| `FILE`       | `logs/ecommerce.log`       | everything at the active level |
+| `ERROR_FILE` | `logs/ecommerce-error.log` | only `WARN` and `ERROR` |
+
+- **Pattern:** `date level [thread] [req=<request id>] [user=<username>] logger : message`. The request id lets you follow all lines of one request.
+- **Rolling:** daily and at `app.log.max-file-size`; old files are gzipped into `logs/archive/`, kept for `app.log.max-history` days, capped at `app.log.total-size-cap`.
+- **Log directory:** `logs/` by default, can be changed with the `LOG_DIR` environment variable.
+
+| Profile         | Application logs | Framework logs | Retention |
+|-----------------|------------------|----------------|-----------|
+| `dev` (default) | DEBUG            | INFO           | 7 days    |
+| `prod`          | INFO             | WARN           | 90 days, 50 MB files |
+
+Start with the production profile: `.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=prod"`
+
+What is logged:
+
+- **CRUD:** create/update/delete of users, categories, products, orders and image uploads (INFO), reads (DEBUG)
+- **Requests:** one line per `/api/**` request with method, path, status and duration (`RequestLoggingFilter`)
+- **Security:** failed logins with username, reason and IP (WARN), successful logins (DEBUG), 401/403 responses (WARN)
+- **Exceptions:** 4xx as WARN without stack trace, 5xx as ERROR with stack trace
+
+Passwords, `Authorization` headers, request bodies and query strings are never logged; for validation errors only the
+field names are logged, not the rejected values.
+
 ## Running the tests
 
 ```powershell
@@ -94,9 +151,11 @@ com.tatia.ecommerce
 ├── repository   Spring Data JPA repositories and queries
 ├── entity       JPA entities and enums
 ├── dto          request and response objects
-├── exception    custom exceptions and global error handler
-├── security     database UserDetailsService and JSON 401/403 responses
-└── config       Spring Security, Swagger and static file configuration
+├── exception    custom (localized) exceptions and global error handler
+├── security     database UserDetailsService, JSON 401/403 responses, login audit logging
+├── logging      per-request logging filter (request id and user in every log line)
+├── i18n         Messages helper for messages*.properties
+└── config       Spring Security, locale resolution, Swagger and static file configuration
 ```
 
 ## Data model

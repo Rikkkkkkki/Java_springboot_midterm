@@ -1,12 +1,10 @@
 package com.tatia.ecommerce.controller;
 
-import com.tatia.ecommerce.config.SecurityConfig;
 import com.tatia.ecommerce.dto.UserResponse;
 import com.tatia.ecommerce.entity.Role;
 import com.tatia.ecommerce.entity.User;
 import com.tatia.ecommerce.repository.UserRepository;
 import com.tatia.ecommerce.security.DatabaseUserDetailsService;
-import com.tatia.ecommerce.security.SecurityErrorHandler;
 import com.tatia.ecommerce.service.UserService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -29,7 +27,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(ProfileController.class)
-@Import({SecurityConfig.class, SecurityErrorHandler.class, DatabaseUserDetailsService.class})
+@Import({WebLayerTestConfig.class, DatabaseUserDetailsService.class})
 class ProfileControllerTest {
 
     private final MockMvc mockMvc;

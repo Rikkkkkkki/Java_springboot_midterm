@@ -9,13 +9,13 @@ import jakarta.validation.constraints.NotNull;
 public record OrderItemRequest(
 
         @Schema(example = "1")
-        @NotNull(message = "Product id is required")
+        @NotNull(message = "{validation.orderItem.productId.required}")
         Long productId,
 
         @Schema(example = "2")
-        @NotNull(message = "Quantity is required")
-        @Min(value = 1, message = "Quantity must be at least 1")
-        @Max(value = 1000, message = "Quantity cannot exceed 1000")
+        @NotNull(message = "{validation.orderItem.quantity.required}")
+        @Min(value = 1, message = "{validation.orderItem.quantity.min}")
+        @Max(value = 1000, message = "{validation.orderItem.quantity.max}")
         Integer quantity
 ) {
 }

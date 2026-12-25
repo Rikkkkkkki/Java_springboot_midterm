@@ -1,8 +1,10 @@
 package com.tatia.ecommerce.controller;
 
 import com.tatia.ecommerce.dto.ApiError;
+import com.tatia.ecommerce.dto.ApiMessage;
 import com.tatia.ecommerce.dto.UserRequest;
 import com.tatia.ecommerce.dto.UserResponse;
+import com.tatia.ecommerce.i18n.Messages;
 import com.tatia.ecommerce.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -32,9 +34,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class UserController {
 
     private final UserService userService;
+    private final Messages messages;
 
-    public UserController(UserService userService) {
+    public UserController(UserService userService, Messages messages) {
         this.userService = userService;
+        this.messages = messages;
     }
 
     @PostMapping
@@ -74,11 +78,11 @@ public class UserController {
 
     @DeleteMapping("/{id}")
     @Operation(summary = "Delete a user", description = "Users who already placed orders cannot be deleted.")
-    @ApiResponse(responseCode = "204", description = "User deleted")
+    @ApiResponse(responseCode = "200", description = "User deleted, localized confirmation message")
     @ApiResponse(responseCode = "404", description = "User not found", content = @Content(schema = @Schema(implementation = ApiError.class)))
     @ApiResponse(responseCode = "409", description = "User has orders", content = @Content(schema = @Schema(implementation = ApiError.class)))
-    public ResponseEntity<Void> delete(@Parameter(description = "User id") @PathVariable Long id) {
+    public ResponseEntity<ApiMessage> delete(@Parameter(description = "User id") @PathVariable Long id) {
         userService.delete(id);
-        return ResponseEntity.noContent().build();
+        return ResponseEntity.ok(ApiMessage.of(messages.get("success.user.deleted", String.valueOf(id))));
     }
 }
